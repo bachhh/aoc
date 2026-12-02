@@ -1,0 +1,22 @@
+# list recipes
+default:
+    @just --list
+
+# create a new day from the template: `just day 3` (or `just day day3`)
+day n:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir="day{{trim_start_match(n, "day")}}"
+    if [ -e "$dir" ]; then echo "$dir already exists" >&2; exit 1; fi
+    cp -r template "$dir"
+    sed -i "s/__DAY__/$dir/g" "$dir/Cargo.toml"
+    touch "$dir/input1.txt" "$dir/input2.txt"
+    echo "created $dir — paste your inputs into $dir/input1.txt and $dir/input2.txt"
+
+# run a day (reads input1.txt / input2.txt, prints to stdout): `just run 3`
+run n:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir="day{{trim_start_match(n, "day")}}"
+    if [ ! -d "$dir" ]; then echo "$dir does not exist, create it with: just day {{trim_start_match(n, "day")}}" >&2; exit 1; fi
+    cargo run --release -q -p "$dir"
