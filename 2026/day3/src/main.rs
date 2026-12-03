@@ -5,22 +5,18 @@ fn part1(input: &str) -> impl Display {
     let grid: Vec<Vec<char>> = input.lines().map(|l| l.chars().collect()).collect();
     let h = grid.len();
     for size in 2..=h {
-        let count = check_all(&grid, size, size);
-        if count > 0 {
-            println!("{:?}, {}, ", count, size,);
-        }
-        total += check_all(&grid, size, size);
+        total += check_all(&grid, size);
     }
     total
 }
 
-fn check_all(grid: &[Vec<char>], h: usize, w: usize) -> i32 {
+fn check_all(grid: &[Vec<char>], size: usize) -> i32 {
     let max_h = grid.len();
     let max_w = grid[0].len();
     let mut total = 0;
-    for r in 0..=(max_h - h) {
-        for c in 0..=(max_w - w) {
-            if check(grid, h, w, r, c) {
+    for r in 0..=(max_h - size) {
+        for c in 0..=(max_w - size) {
+            if check(grid, size, r, c, 0) {
                 total += 1;
             }
         }
@@ -28,16 +24,52 @@ fn check_all(grid: &[Vec<char>], h: usize, w: usize) -> i32 {
     total
 }
 
-fn check(grid: &[Vec<char>], h: usize, w: usize, r: usize, c: usize) -> bool {
-    grid[r][c] == '#'
-        && grid[r + h - 1][c] == '#'
-        && grid[r][c + w - 1] == '#'
-        && grid[r + h - 1][c + w - 1] == '#'
+fn part2(input: &str) -> impl Display {
+    let mut total = 0;
+    let grid: Vec<Vec<char>> = input.lines().map(|l| l.chars().collect()).collect();
+    let h = grid.len();
+    for size in 2..=h {
+        total += check_all_rotation(&grid, size);
+    }
+    total
 }
 
-fn part2(input: &str) -> impl Display {
-    let _ = input;
-    0
+fn check_all_rotation(grid: &[Vec<char>], size: usize) -> i32 {
+    let max_h = grid.len();
+    let max_w = grid[0].len();
+    let mut total = 0;
+    for r in 0..=(max_h - size) {
+        for c in 0..=(max_w - size) {
+            for rotation in 0..size - 1 {
+                if check(grid, size, r, c, rotation) {
+                    total += 1;
+                }
+            }
+        }
+    }
+    total
+}
+
+fn check(grid: &[Vec<char>], size: usize, r: usize, c: usize, rotation: usize) -> bool {
+    if size == 0 || rotation >= size {
+        return false;
+    }
+    let m = size - 1;
+    let k = rotation;
+
+    let top = (r, c + k);
+    let right = (r + k, c + m);
+    let bottom = (r + m, c + m - k);
+    let left = (r + m - k, c);
+
+    if r + m > grid.len() || c + m >= grid[0].len() {
+        return false;
+    }
+
+    grid[top.0][top.1] == '#'
+        && grid[right.0][right.1] == '#'
+        && grid[bottom.0][bottom.1] == '#'
+        && grid[left.0][left.1] == '#'
 }
 
 fn read_input(name: &str) -> String {
