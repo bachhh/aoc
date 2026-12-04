@@ -19,3 +19,13 @@ fn main() {
     println!("part1: {}", part1(&read_input("input1.txt")));
     println!("part2: {}", part2(&read_input("input2.txt")));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test1() {
+        assert_eq!(part1("").to_string(), "0");
+    }
+}
