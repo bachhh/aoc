@@ -10,10 +10,11 @@ day n:
     if [ -e "$dir" ]; then echo "$dir already exists" >&2; exit 1; fi
     cp -r template "$dir"
     sed -i "s/__DAY__/$dir/g" "$dir/Cargo.toml"
-    touch "$dir/input1.txt" "$dir/input2.txt"
-    echo "created $dir — paste your inputs into $dir/input1.txt and $dir/input2.txt"
+    touch "$dir/example.txt" "$dir/input1.txt" "$dir/input2.txt"
+    echo "created $dir — paste the puzzle's example into $dir/example.txt and your inputs into $dir/input1.txt and $dir/input2.txt (leave input2.txt empty to reuse input1.txt)"
 
-# run a day (reads input1.txt / input2.txt, prints to stdout): `just run 3`
+# run a day: `just run 3` prints part1/part2 on the example and on the real input.
+# part 2 uses example2.txt / input2.txt, falling back to example.txt / input1.txt when missing or empty.
 run n:
     #!/usr/bin/env bash
     set -euo pipefail
