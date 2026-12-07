@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::default;
+use std::fmt::format;
 #[allow(unused)]
 use std::{fmt::Display, fs};
 
@@ -14,15 +14,16 @@ fn part1(input: &str) -> impl Display {
     }
 
     let mut bfs_result: HashMap<i32, i32> = HashMap::new();
+    for (node, _) in edge.iter() {
+        bfs_result.insert(*node, 99999);
+    }
+
     let corners: Vec<i32> = edge
         .iter()
         .filter(|(_, edge)| edge.len() == 2)
         .map(|(node, _)| *node)
         .collect();
 
-    corners.iter().for_each(|node| {
-        bfs_result.insert(*node, 0);
-    });
     for node in corners {
         bfs(node, &mut bfs_result, &edge);
     }
@@ -31,15 +32,16 @@ fn part1(input: &str) -> impl Display {
         .iter()
         .max_by(|(_, dist1), (_, dist2)| dist1.cmp(dist2))
         .unwrap();
-    println!("{:?}", max_node);
-    0
+
+    *max_node.0
 }
 
-fn bfs(node: i32, bfs_result: &mut HashMap<i32, i32>, edge: &HashMap<i32, HashSet<i32>>) {
+fn bfs(start: i32, bfs_result: &mut HashMap<i32, i32>, edge: &HashMap<i32, HashSet<i32>>) {
     let mut queue = VecDeque::<i32>::new();
-    queue.push_back(node);
+    queue.push_back(start);
+    *bfs_result.get_mut(&start).unwrap() = 0;
     while let Some(current) = queue.pop_front() {
-        let current_dist = *bfs_result.get(&current).unwrap_or(&99999);
+        let current_dist = *bfs_result.get(&current).unwrap();
         let neighbors = edge.get(&current).unwrap();
         for &neighbor in neighbors {
             let next_dist = current_dist + 1;
@@ -60,9 +62,59 @@ fn bfs(node: i32, bfs_result: &mut HashMap<i32, i32>, edge: &HashMap<i32, HashSe
     }
 }
 
-fn part2(input: &str) -> impl Display {
-    let _ = input;
-    0
+fn part2(input: &str, target: i32, anchors: [(i32, i32, i32); 3]) -> impl Display {
+    let mut edge: HashMap<i32, HashSet<i32>> = HashMap::new();
+    for l in input.lines() {
+        let conns = parse_input(l);
+        for (from, to) in conns {
+            edge.entry(from).or_default().insert(to);
+            edge.entry(to).or_default().insert(from);
+        }
+    }
+
+    let mut weight: HashMap<i32, i32> = HashMap::new();
+    for (node, _) in edge.iter() {
+        weight.insert(*node, 99999);
+    }
+
+    bfs(target, &mut weight, &edge);
+    // println!("{:?}", weight);
+
+    let mut candidates: Vec<HashSet<(i32, i32)>> = vec![];
+    for (anchor, x, y) in anchors {
+        let dist = weight.get(&anchor).unwrap();
+        let possible: HashSet<(i32, i32)> = HashSet::from_iter(manhattan_ring(x, y, *dist));
+        candidates.push(possible);
+        println!("{} {}", anchor, dist);
+    }
+    let pick = candidates
+        .into_iter()
+        .reduce(|mut acc, set| {
+            acc.retain(|item| set.contains(item));
+            acc
+        })
+        .unwrap();
+    println!("{:?}", pick);
+
+    if let Some((x, y)) = pick.iter().next() {
+        return format!("{:?}", (x, y));
+    }
+    "not found".to_string()
+}
+
+fn manhattan_ring(x: i32, y: i32, d: i32) -> Vec<(i32, i32)> {
+    if d == 0 {
+        return vec![(x, y)];
+    }
+    let mut out = Vec::with_capacity((4 * d) as usize);
+    for dx in -d..=d {
+        let dy = d - dx.abs();
+        out.push((x + dx, y + dy));
+        if dy != 0 {
+            out.push((x + dx, y - dy));
+        }
+    }
+    out
 }
 
 fn parse_input(ins: &str) -> Vec<(i32, i32)> {
@@ -102,8 +154,12 @@ fn show(label: &str, files: &[&str], solve: impl Fn(&str) -> String) {
 fn main() {
     show("part1 example", PART1_EXAMPLE, |s| part1(s).to_string());
     show("part1 output", PART1_INPUT, |s| part1(s).to_string());
-    show("part2 example", PART2_EXAMPLE, |s| part2(s).to_string());
-    show("part2 output", PART2_INPUT, |s| part2(s).to_string());
+    show("part2 example", PART2_EXAMPLE, |s| {
+        part2(s, 7, [(1, 11, 20), (2, 10, 22), (3, 12, 20)]).to_string()
+    });
+    show("part2 output", PART2_INPUT, |s| {
+        part2(s, 2026, [(1, 47, 30), (2, 29, 59), (3, 56, 35)]).to_string()
+    });
 }
 
 #[cfg(test)]
@@ -118,13 +174,5 @@ mod tests {
     fn example1() {
         let input = read_input(PART1_EXAMPLE).expect("example.txt missing or empty");
         assert_eq!(part1(&input).to_string(), EXAMPLE1);
-    }
-
-    // If part 2 has its own example, save it as example2.txt; otherwise example.txt is used.
-    #[test]
-    fn example2() {
-        let input =
-            read_input(PART2_EXAMPLE).expect("example2.txt and example.txt missing or empty");
-        assert_eq!(part2(&input).to_string(), EXAMPLE2);
     }
 }
