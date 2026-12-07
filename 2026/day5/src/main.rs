@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashSet, VecDeque};
 use std::str::FromStr;
 use std::{fmt::Display, fs};
 
@@ -72,33 +72,40 @@ struct Machine {
     limit: i32,
 }
 
+#[allow(dead_code)]
 impl Machine {
     pub fn new() -> Self {
         Machine {
             state: 0,
-            limit: 999,
+            limit: 9999999,
         }
     }
 
-    pub fn result(&self) -> i32 {
-        self.state
+    pub fn with_state(mut self, state: i32) -> Self {
+        self.state = state;
+        self
     }
 
-    pub fn exec(&mut self, op: Op) -> Option<i32> {
-        match op {
-            Op::Append(num) => self.state = self.state * 10 + num,
-            Op::Mult(num) => self.state *= num,
-            Op::Div(num) => self.state /= num,
-            Op::Replace(from, to) => {
-                self.state = replace_digit(from, to, self.state);
-            }
-            Op::Oct => self.state = to_octal(self.state),
-            Op::Backspace => self.state /= 10,
+    pub fn with_limit(mut self, limit: i32) -> Self {
+        self.limit = limit;
+        self
+    }
+
+    pub fn exec(&mut self, op: &Op) -> i32 {
+        let new_state = match op {
+            Op::Append(num) => self.state * 10 + num,
+            Op::Mult(num) => self.state * num,
+            Op::Div(num) => self.state / num,
+            Op::Replace(from, to) => replace_digit(*from, *to, self.state),
+            Op::Oct => to_octal(self.state),
+            Op::Backspace => self.state / 10,
+        };
+
+        if new_state <= self.limit {
+            new_state
+        } else {
+            self.state
         }
-        if self.state > self.limit {
-            return None;
-        }
-        Some(self.state)
     }
 }
 
@@ -149,81 +156,55 @@ fn to_octal(value: i32) -> i32 {
 }
 
 fn part1(input: &str) -> impl Display {
-    let mut ops: Vec<Op> = vec![];
-    for op_str in input.split(' ') {
-        let op = Op::from_str(op_str).unwrap();
-        ops.push(op);
-    }
+    let ops: Vec<Op> = input
+        .split_whitespace()
+        .map(|s| s.parse::<Op>().unwrap())
+        .collect();
 
     let mut set: HashSet<i32> = HashSet::new();
-    for i in 0..=3 {
-        for combo in combinations(&ops, i, &mut HashMap::new()) {
-            let mut machine = Machine::new();
-            for op in combo {
-                machine.exec(op);
-            }
-            set.insert(machine.result());
-        }
-    }
+    bfs(&ops, 3, 0, &mut set);
 
     set.iter().sum::<i32>()
 }
 
 fn part2(input: &str) -> impl Display {
-    let mut ops: Vec<Op> = vec![];
-    for op_str in input.split(' ') {
-        let op = Op::from_str(op_str).unwrap();
-        ops.push(op);
-    }
+    let ops: Vec<Op> = input
+        .split_whitespace()
+        .map(|s| s.parse::<Op>().unwrap())
+        .collect();
 
-    let mut set: HashSet<i32> = HashSet::new();
-    let cache = &mut HashMap::from([(0, vec![vec![]])]);
-    for i in 0..=ops.len() {
-        for combo in combinations(&ops, i, cache) {
-            let mut machine = Machine::new();
-            for op in combo {
-                if machine.exec(op).is_none() {
-                    machine.state = 0;
-                    break;
-                }
-            }
-            set.insert(machine.result());
-        }
-    }
-
+    let set = reach_check(&ops, 0);
     set.iter().sum::<i32>()
 }
 
-/// a combination of slice S and size n is built by
-/// taking item at position i, append with the
-/// recursive result of combination(s, n -1).
-/// For all position i from 0 to len-n
-fn combinations<T: Clone>(
-    items: &[T],
-    n: usize,
-    mem: &mut HashMap<usize, Vec<Vec<T>>>,
-) -> Vec<Vec<T>> {
-    if let Some(cached) = mem.get(&n) {
-        return cached.clone();
-    }
-    if n == 0 {
-        return vec![vec![]];
-    }
-    if items.len() < n {
-        return vec![];
-    }
-
-    let mut result: Vec<Vec<T>> = Vec::new();
-    for i in 0..items.len() {
-        for mut tail in combinations(items, n - 1, mem) {
-            let mut combo = Vec::with_capacity(n);
-            combo.push(items[i].clone());
-            combo.append(&mut tail);
-            result.push(combo);
+fn reach_check(op_list: &[Op], state: i32) -> HashSet<i32> {
+    let mut set = HashSet::new();
+    let mut queue = VecDeque::new();
+    set.insert(state);
+    queue.push_back(state);
+    while let Some(state) = queue.pop_front() {
+        for op in op_list {
+            let result = Machine::new().with_state(state).with_limit(9999).exec(op);
+            // only push to visit new state if we have new result
+            if set.insert(result) {
+                queue.push_back(result);
+            }
         }
     }
-    mem.insert(n, result.clone());
-    result
+    set
+}
+
+fn bfs(op_list: &[Op], depth: i32, state: i32, result_set: &mut HashSet<i32>) {
+    result_set.insert(state);
+    if depth == 0 {
+        return;
+    }
+    for op in op_list {
+        let mut machine = Machine::new().with_state(state).with_limit(9999);
+        let result = machine.exec(op);
+        result_set.insert(result);
+        bfs(op_list, depth - 1, result, result_set)
+    }
 }
 
 // Input files for each part, first one that exists and isn't empty wins:
@@ -275,27 +256,5 @@ mod tests {
     fn test_replace() {
         assert_eq!(super::replace_digit(1, 9, 0), 0);
         assert_eq!(super::replace_digit(1, 9, 81), 89);
-    }
-
-    #[test]
-    fn test_combo_2() {
-        let items = ['a', 'b'];
-        let got = combinations(&items, 2, &mut HashMap::new());
-        let expected = vec![
-            // vec![],
-            // vec!['a'],
-            vec!['a', 'a'],
-            vec!['a', 'b'],
-            // vec!['b'],
-            vec!['b', 'a'],
-            vec!['b', 'b'],
-        ];
-        assert_eq!(got, expected);
-    }
-
-    #[test]
-    fn test_combo_9() {
-        let items = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'];
-        combinations(&items, items.len(), &mut HashMap::new());
     }
 }

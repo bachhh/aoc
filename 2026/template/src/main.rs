@@ -1,3 +1,4 @@
+#[allow(unused)]
 use std::{fmt::Display, fs};
 
 fn part1(input: &str) -> impl Display {
