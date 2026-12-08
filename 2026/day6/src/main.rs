@@ -1,5 +1,6 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque, hash_set};
 use std::fmt::format;
+use std::hash::Hash;
 #[allow(unused)]
 use std::{fmt::Display, fs};
 
@@ -72,34 +73,70 @@ fn part2(input: &str, target: i32, anchors: [(i32, i32, i32); 3]) -> impl Displa
         }
     }
 
-    let mut weight: HashMap<i32, i32> = HashMap::new();
-    for (node, _) in edge.iter() {
-        weight.insert(*node, 99999);
+    let corners: Vec<i32> = edge
+        .iter()
+        .filter(|(_, edge)| edge.len() == 2)
+        .map(|(node, _)| *node)
+        .collect();
+
+    let mut possible_corners: HashMap<i32, HashSet<(i32, i32)>> = HashMap::new();
+    for node in corners {
+        let possible_pos = possible_positions_of_point(node, anchors, &edge);
+        println!("{}: {:?}", node, possible_pos);
+        possible_corners.insert(node, possible_pos);
     }
 
-    bfs(target, &mut weight, &edge);
     // println!("{:?}", weight);
 
+    // let mut candidates: Vec<HashSet<(i32, i32)>> = vec![];
+    // for (anchor, x, y) in anchors {
+    //     let dist = weight.get(&anchor).unwrap();
+    //     let possible: HashSet<(i32, i32)> = HashSet::from_iter(manhattan_ring(x, y, *dist));
+    //     candidates.push(possible);
+    //     println!("{} {}", anchor, dist);
+    // }
+    // let pick = candidates
+    //     .into_iter()
+    //     .reduce(|mut acc, set| {
+    //         acc.retain(|item| set.contains(item));
+    //         acc
+    //     })
+    //     .unwrap();
+    // println!("{:?}", pick);
+    //
+    // if let Some((x, y)) = pick.iter().next() {
+    //     return format!("{:?}", (x, y));
+    // }
+    "not found".to_string()
+}
+
+fn possible_positions_of_point(
+    target: i32,
+    anchors: [(i32, i32, i32); 3],
+    edge: &HashMap<i32, HashSet<i32>>,
+) -> HashSet<(i32, i32)> {
     let mut candidates: Vec<HashSet<(i32, i32)>> = vec![];
+    let mut weight: HashMap<i32, i32> = edge.iter().map(|(k, _)| (*k, 99999)).collect();
+    bfs(target, &mut weight, edge);
+
+    // bfs from target, get distance d to all anchor point.
+    // from each anchor point, draw a manhattan circle (romboid) with distance d, we have a list of
+    // candidates point for each anchor
     for (anchor, x, y) in anchors {
-        let dist = weight.get(&anchor).unwrap();
-        let possible: HashSet<(i32, i32)> = HashSet::from_iter(manhattan_ring(x, y, *dist));
+        let dist_to_anchor = weight.get(&anchor).unwrap();
+        let possible: HashSet<(i32, i32)> =
+            HashSet::from_iter(manhattan_ring(x, y, *dist_to_anchor));
         candidates.push(possible);
-        println!("{} {}", anchor, dist);
     }
-    let pick = candidates
+
+    // take intersection of each
+    candidates
         .into_iter()
         .reduce(|mut acc, set| {
             acc.retain(|item| set.contains(item));
             acc
         })
-        .unwrap();
-    println!("{:?}", pick);
-
-    if let Some((x, y)) = pick.iter().next() {
-        return format!("{:?}", (x, y));
-    }
-    "not found".to_string()
+        .unwrap()
 }
 
 fn manhattan_ring(x: i32, y: i32, d: i32) -> Vec<(i32, i32)> {
