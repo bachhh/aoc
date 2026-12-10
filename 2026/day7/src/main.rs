@@ -1,78 +1,137 @@
+use std::collections::{HashMap, VecDeque};
 #[allow(unused)]
 use std::{fmt::Display, fs};
 
+use self::Instruction::At;
+
 fn part1(input: &str) -> impl Display {
-    let ins_list: Vec<Instruction> = parse_instructions(input);
-    let result = find_coordinate("SHOVEL", &ins_list);
-    format!("{:?}", result)
+    let instructions: Vec<Instruction> = parse_instructions(input);
+    let mut loc: HashMap<String, (i32, i32)> = HashMap::new();
+    let mut stack: Vec<(String, Instruction, i32)> = Vec::new();
+    let mut cur_depth = 0;
+    let related = get_related("SHOVEL", &instructions);
+    for instruction in instructions {
+        stack.push(("SHOVEL".to_string(), instruction, cur_depth));
+    }
+
+    while !stack.is_empty() {
+        let mut parents: Vec<(String, Instruction)> = vec![];
+
+        // only pop top of the stack that have depth == current depth
+        // for each parent, check if the target's address can already be resolved
+        // if not, queue it for pushing back to top of stack, also take all the children and queue
+        // it in the children's queue
+        while !stack.is_empty()
+            && let Some(top) = stack.last()
+        {
+            if top.2 < cur_depth {
+                break;
+            }
+            if let Some((px, py)) = can_resolve(&top.0, &top.1, &loc) {
+                // we can already resolve this parent, no need to push children
+                loc.insert(top.0.clone(), (px, py));
+            } else {
+                // parent cannot resolve their coordinate, will be put back to the stack
+                parents.push((top.0.clone(), top.1.clone()));
+            }
+            stack.pop();
+        }
+
+        let mut children: Vec<Instruction> = vec![];
+        for parent in parents {
+            // let children_instructions = get_related(&parent.0, &instructions);
+        }
+
+        cur_depth += 1;
+    }
+    0
 }
 
 fn part2(input: &str) -> impl Display {
-    let ins_list: Vec<Instruction> = parse_instructions(input);
-    let result = find_coordinate("X", &ins_list);
-    format!("{:?}", result)
+    todo!();
+    // let ins_list: Vec<Instruction> = parse_instructions(input);
+    // let result = find_coordinate("SHOVEL", &ins_list);
+    // format!("{:?}", result)
+    ""
 }
 
-fn find_coordinate(target: &str, ins_list: &[Instruction]) -> Option<(i32, i32)> {
-    for instruction in ins_list {
-        match instruction {
-            Instruction::At(id, x, y) => {
-                if *id != target {
-                    continue;
-                }
-                return Some((*x, *y));
+fn can_resolve(
+    node: &str,
+    instruction: &Instruction,
+    loc: &HashMap<String, (i32, i32)>,
+) -> Option<(i32, i32)> {
+    match instruction {
+        At(id, x, y) => {
+            if id == node {
+                return Some((x, y));
             }
-            Instruction::IsFrom(id, dx, dy, other) => {
-                return find_is_from(target, ins_list, (id, *dx, *dy, other));
-            }
-            Instruction::Between(id, a, b) => {
-                if *id != target {
-                    continue;
+        }
+        Instruction::IsFrom(a, dx, dy, b) => {
+            if a == node {
+                if let Some((bx, by)) = loc.get(&b) {
+                    return Some((bx + dx, by + dy));
                 }
-
-                if let Some((xa, ya)) = find_coordinate(a, ins_list)
-                    && let Some((xb, yb)) = find_coordinate(b, ins_list)
+            } else if b == node
+                && let Some((ax, ay)) = loc.get(&a)
+            {
+                return Some((ax - dx, ay - dy));
+            }
+        }
+        Instruction::Between(a, b, c) => {
+            if a == node {
+                if let Some((bx, by)) = loc.get(&b)
+                    && let Some((cx, cy)) = loc.get(&c)
                 {
-                    return Some(((xa + xb) / 2, (ya + yb) / 2));
+                    return Some(((bx + cx) / 2, (by + cy) / 2));
                 }
+            } else if b == node {
+                if let Some((ax, ay)) = loc.get(&a)
+                    && let Some((cx, cy)) = loc.get(&c)
+                {
+                    return Some((2 * ax - cx, 2 * ay - cy));
+                }
+            } else if c == node
+                && let Some((ax, ay)) = loc.get(&a)
+                && let Some((bx, by)) = loc.get(&b)
+            {
+                return Some((2 * ax - bx, 2 * ay - by));
             }
         }
     }
     None
 }
 
-// find is_from but we need to consider both A is from B and B is from A
-fn find_is_from(
-    target: &str,
-    ins_list: &[Instruction],
-    ins: (&str, i32, i32, &str),
-) -> Option<(i32, i32)> {
-    let (dx, dy) = (ins.1, ins.2);
-    if ins.0 == target {
-        if let Some((x, y)) = find_coordinate(ins.0, ins_list) {
-            return Some((x + dx, y + dy));
+fn get_related(node: &str, instructions: &[Instruction]) -> Vec<Instruction> {
+    let mut result: Vec<Instruction> = vec![];
+    for ins in instructions {
+        match ins {
+            At(id, _, _) => {
+                if id == node {
+                    result.push(ins.clone());
+                }
+            }
+            Instruction::IsFrom(a, _, _, b) => {
+                if a == node || b == node {
+                    result.push(ins.clone());
+                }
+            }
+            Instruction::Between(a, b, c) => {
+                if a == node || b == node || c == node {
+                    result.push(ins.clone());
+                }
+            }
         }
-    } else if ins.3 == target
-        && let Some((x, y)) = find_coordinate(ins.3, ins_list)
-    {
-        return Some((x - dx, y - dy));
     }
-    None
-}
-
-// find find_between but we need to consider both A is from B and B is from A
-fn find_between(
-    target: &str,
-    ins_list: &[Instruction],
-    ins: (&str, &str, &str),
-) -> Option<(i32, i32)> {
-    None
+    result
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Instruction {
+    // A is at ( x, y )
     At(String, i32, i32),
+    // A is ( dx, dx ) from B
     IsFrom(String, i32, i32, String),
+    // A is between B and C
     Between(String, String, String),
 }
 
@@ -134,10 +193,10 @@ fn show(label: &str, files: &[&str], solve: impl Fn(&str) -> String) {
 }
 
 fn main() {
-    show("part1 example", PART1_EXAMPLE, |s| part1(s).to_string());
-    show("part1 output", PART1_INPUT, |s| part1(s).to_string());
+    // show("part1 example", PART1_EXAMPLE, |s| part1(s).to_string());
+    // show("part1 output", PART1_INPUT, |s| part1(s).to_string());
     show("part2 example", PART2_EXAMPLE, |s| part2(s).to_string());
-    show("part2 output", PART2_INPUT, |s| part2(s).to_string());
+    // show("part2 output", PART2_INPUT, |s| part2(s).to_string());
 }
 
 #[cfg(test)]
@@ -162,7 +221,6 @@ mod tests {
         assert_eq!(part2(&input).to_string(), EXAMPLE2);
     }
 
-    use super::*;
     use Instruction::*;
 
     // ---- happy paths ----
