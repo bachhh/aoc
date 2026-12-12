@@ -7,9 +7,9 @@ use self::Instruction::At;
 fn part2(target: String, input: &str) -> impl Display {
     let mut cache: HashMap<String, (i32, i32)> = HashMap::new();
     let mut loc_ins: Vec<Instruction> = parse_instructions(input);
+    loc_ins.extend(aliases);
     while !cache.contains_key(&target) {
         let mut new_count = 0;
-        // println!("{:?}", cache);
         loc_ins.retain(|instruction| {
             if let Some((node, x, y)) = get_pos(instruction, &cache) {
                 new_count += 1;
@@ -19,9 +19,17 @@ fn part2(target: String, input: &str) -> impl Display {
             true
         });
         if new_count == 0 {
-            break;
+            // Single lines are stuck; try combining a `between` with a `from`.
+            match get_pos_pair(&loc_ins, &cache) {
+                Some((node, x, y)) => {
+                    cache.insert(node, (x, y));
+                }
+                None => break,
+            }
         }
     }
+
+    println!("{:?}", loc_ins);
     format!("{:?}", cache.get(&target))
 }
 
@@ -72,6 +80,7 @@ fn get_pos(
     None
 }
 
+/// Pairs of names that must
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Instruction {
     // A is at ( x, y )
@@ -148,6 +157,12 @@ fn main() {
     show("part2 output", PART2_INPUT, |s| {
         part2("X".to_string(), s).to_string()
     });
+    show("part2 linear", PART2_INPUT, |s| {
+        match solve_linear("X", s) {
+            Some((x, y)) => format!("{x},{y}"),
+            None => "X can't be determined".to_string(),
+        }
+    });
 }
 
 #[cfg(test)]
@@ -157,6 +172,36 @@ mod tests {
     // Expected answers for the example in the puzzle text (fill in from the puzzle).
 
     use Instruction::*;
+
+    // ---- linear solver ----
+
+    #[test]
+    fn solve_linear_example() {
+        let input = "\
+A is at 10606,13707
+B is +17,-161 from A
+C is -91,+60 from D
+E is at 10379,13888
+G is +0,-0 from H
+SHOVEL is between F and C
+F is at 9960,13817
+D is between E and B
+";
+        assert_eq!(
+            solve_linear("SHOVEL", input),
+            Some((Rat::int(10185), Rat::int(13797)))
+        );
+        // G and H are only tied to each other, never to a fixed point.
+        assert_eq!(solve_linear("G", input), None);
+    }
+
+    #[test]
+    fn solve_linear_combines_lines() {
+        // Every line has two unknowns, so one-line propagation is stuck:
+        // A = (B + C) / 2 and B = A + (4, 6)  =>  A = C + (4, 6).
+        let input = "C is at 10,20\nA is between B and C\nB is +4,+6 from A\n";
+        assert_eq!(solve_linear("A", input), Some((Rat::int(14), Rat::int(26))));
+    }
 
     // ---- happy paths ----
 
