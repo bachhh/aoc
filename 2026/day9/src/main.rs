@@ -1,9 +1,116 @@
 #[allow(unused)]
 use std::{fmt::Display, fs};
 
+/// Grid of characters, `grid[row][col]`. Skips blank lines and trailing `\r`/spaces.
+fn parse_grid(input: &str) -> Vec<Vec<char>> {
+    input
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| l.trim_end().chars().collect())
+        .collect()
+}
+
+fn print_grid(grid: &[Vec<char>]) {
+    for row in grid {
+        println!("{}", row.iter().collect::<String>());
+    }
+    println!();
+}
+
+fn score(grid: &[Vec<char>]) -> u64 {
+    let mut total = 0;
+    for (y, row) in grid.iter().enumerate() {
+        for (x, &c) in row.iter().enumerate() {
+            let base = match c {
+                '|' => 2,
+                '-' => 3,
+                'F' => 5,
+                '7' => 7,
+                'L' => 11,
+                'J' => 13,
+                _ => 0,
+            };
+            total += base * ((y as u64 + 1) + x as u64 * 1000);
+        }
+    }
+    total
+}
+
 fn part1(input: &str) -> impl Display {
-    let _ = input;
-    0
+    let mut grid = parse_grid(input);
+    let (last_row, last_col) = (grid.len() - 1, grid[0].len() - 1);
+    grid[0][0] = 'F';
+    grid[last_row][0] = 'L';
+    grid[0][last_col] = '7';
+    grid[last_row][last_col] = 'J';
+
+    loop {
+        let mut new = false;
+        let (row, col) = (grid.len(), grid[0].len());
+        for i in 0..row {
+            for j in 0..col {
+                if !matches!(grid[i][j], '.') {
+                    continue;
+                }
+
+                // neighbor chars; off the grid counts as a wall '#'
+                let up = if i > 0 { grid[i - 1][j] } else { '#' };
+                let down = if i + 1 < row { grid[i + 1][j] } else { '#' };
+                let left = if j > 0 { grid[i][j - 1] } else { '#' };
+                let right = if j + 1 < col { grid[i][j + 1] } else { '#' };
+
+                // sure: that neighbor is a pipe pointing into this cell
+                let confirmed = [
+                    matches!(up, 'F' | '7' | '|'),
+                    matches!(down, 'J' | 'L' | '|'),
+                    matches!(left, 'F' | 'L' | '-'),
+                    matches!(right, '7' | 'J' | '-'),
+                ];
+
+                // maybe: confirmed, or '.'
+                let maybe = [
+                    confirmed[0] || up == '.',
+                    confirmed[1] || down == '.',
+                    confirmed[2] || left == '.',
+                    confirmed[3] || right == '.',
+                ];
+
+                let count = |d: [bool; 4]| d.iter().filter(|&&b| b).count();
+
+                // 2 confirmed neighbors -> we know that it must connects
+                // or 1 confirmed + 1 maybe
+                // otherwise exactly 2 possible ones must both be used (1 sure + 1 '.')
+                let dirs = if count(confirmed) == 2 {
+                    confirmed
+                } else if count(maybe) == 2 {
+                    maybe
+                } else {
+                    continue;
+                };
+
+                // [up, down, left, right]
+                let shape = match dirs {
+                    [true, true, false, false] => '|',
+                    [true, false, false, true] => 'L',
+                    [true, false, true, false] => 'J',
+                    [false, false, true, true] => '-',
+                    [false, true, true, false] => '7',
+                    [false, true, false, true] => 'F',
+                    _ => continue,
+                };
+
+                grid[i][j] = shape;
+                new = true;
+            }
+        }
+
+        if !new {
+            break;
+        }
+    }
+
+    print_grid(&grid);
+    score(&grid)
 }
 
 fn part2(input: &str) -> impl Display {
@@ -22,7 +129,9 @@ const PART2_INPUT: &[&str] = &["input2.txt", "input1.txt"];
 fn read_input(files: &[&str]) -> Option<String> {
     files.iter().find_map(|name| {
         let path = format!("{}/{name}", env!("CARGO_MANIFEST_DIR"));
-        fs::read_to_string(path).ok().filter(|s| !s.trim().is_empty())
+        fs::read_to_string(path)
+            .ok()
+            .filter(|s| !s.trim().is_empty())
     })
 }
 
@@ -54,10 +163,17 @@ mod tests {
         assert_eq!(part1(&input).to_string(), EXAMPLE1);
     }
 
+    #[test]
+    fn score_small_loop() {
+        let grid = parse_grid("F-7\n|#|\nL-J\n");
+        assert_eq!(score(&grid), 50104);
+    }
+
     // If part 2 has its own example, save it as example2.txt; otherwise example.txt is used.
     #[test]
     fn example2() {
-        let input = read_input(PART2_EXAMPLE).expect("example2.txt and example.txt missing or empty");
+        let input =
+            read_input(PART2_EXAMPLE).expect("example2.txt and example.txt missing or empty");
         assert_eq!(part2(&input).to_string(), EXAMPLE2);
     }
 }
