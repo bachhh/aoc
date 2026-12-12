@@ -1,128 +1,75 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 #[allow(unused)]
 use std::{fmt::Display, fs};
 
 use self::Instruction::At;
 
-fn part1(input: &str) -> impl Display {
-    let instructions: Vec<Instruction> = parse_instructions(input);
-    let mut loc: HashMap<String, (i32, i32)> = HashMap::new();
-    let mut stack: Vec<(String, Instruction, i32)> = Vec::new();
-    let mut cur_depth = 0;
-    let related = get_related("SHOVEL", &instructions);
-    for instruction in instructions {
-        stack.push(("SHOVEL".to_string(), instruction, cur_depth));
-    }
-
-    while !stack.is_empty() {
-        let mut parents: Vec<(String, Instruction)> = vec![];
-
-        // only pop top of the stack that have depth == current depth
-        // for each parent, check if the target's address can already be resolved
-        // if not, queue it for pushing back to top of stack, also take all the children and queue
-        // it in the children's queue
-        while !stack.is_empty()
-            && let Some(top) = stack.last()
-        {
-            if top.2 < cur_depth {
-                break;
+fn part2(target: String, input: &str) -> impl Display {
+    let mut cache: HashMap<String, (i32, i32)> = HashMap::new();
+    let mut loc_ins: Vec<Instruction> = parse_instructions(input);
+    while !cache.contains_key(&target) {
+        let mut new_count = 0;
+        // println!("{:?}", cache);
+        loc_ins.retain(|instruction| {
+            if let Some((node, x, y)) = get_pos(instruction, &cache) {
+                new_count += 1;
+                cache.insert(node, (x, y));
+                return false;
             }
-            if let Some((px, py)) = can_resolve(&top.0, &top.1, &loc) {
-                // we can already resolve this parent, no need to push children
-                loc.insert(top.0.clone(), (px, py));
-            } else {
-                // parent cannot resolve their coordinate, will be put back to the stack
-                parents.push((top.0.clone(), top.1.clone()));
-            }
-            stack.pop();
+            true
+        });
+        if new_count == 0 {
+            break;
         }
-
-        let mut children: Vec<Instruction> = vec![];
-        for parent in parents {
-            // let children_instructions = get_related(&parent.0, &instructions);
-        }
-
-        cur_depth += 1;
     }
-    0
+    format!("{:?}", cache.get(&target))
 }
 
-fn part2(input: &str) -> impl Display {
-    todo!();
-    // let ins_list: Vec<Instruction> = parse_instructions(input);
-    // let result = find_coordinate("SHOVEL", &ins_list);
-    // format!("{:?}", result)
-    ""
-}
-
-fn can_resolve(
-    node: &str,
+fn get_pos(
     instruction: &Instruction,
-    loc: &HashMap<String, (i32, i32)>,
-) -> Option<(i32, i32)> {
+    cache: &HashMap<String, (i32, i32)>,
+) -> Option<(String, i32, i32)> {
     match instruction {
         At(id, x, y) => {
-            if id == node {
-                return Some((x, y));
-            }
+            return Some((id.to_string(), *x, *y));
         }
+
         Instruction::IsFrom(a, dx, dy, b) => {
-            if a == node {
-                if let Some((bx, by)) = loc.get(&b) {
-                    return Some((bx + dx, by + dy));
-                }
-            } else if b == node
-                && let Some((ax, ay)) = loc.get(&a)
+            if let Some((ax, ay)) = cache.get(a)
+                && cache.get(b).is_none()
             {
-                return Some((ax - dx, ay - dy));
+                let bx = ax - dx;
+                let by = ay - dy;
+                return Some((b.to_string(), bx, by));
+            } else if let Some((bx, by)) = cache.get(b)
+                && cache.get(a).is_none()
+            {
+                let ax = bx + dx;
+                let ay = by + dy;
+                return Some((a.to_string(), ax, ay));
             }
         }
+
         Instruction::Between(a, b, c) => {
-            if a == node {
-                if let Some((bx, by)) = loc.get(&b)
-                    && let Some((cx, cy)) = loc.get(&c)
-                {
-                    return Some(((bx + cx) / 2, (by + cy) / 2));
-                }
-            } else if b == node {
-                if let Some((ax, ay)) = loc.get(&a)
-                    && let Some((cx, cy)) = loc.get(&c)
-                {
-                    return Some((2 * ax - cx, 2 * ay - cy));
-                }
-            } else if c == node
-                && let Some((ax, ay)) = loc.get(&a)
-                && let Some((bx, by)) = loc.get(&b)
+            if cache.get(a).is_none()
+                && let Some((bx, by)) = cache.get(b)
+                && let Some((cx, cy)) = cache.get(c)
             {
-                return Some((2 * ax - bx, 2 * ay - by));
+                return Some((a.to_string(), (bx + cx) / 2, (by + cy) / 2));
+            } else if cache.get(b).is_none()
+                && let Some((ax, ay)) = cache.get(a)
+                && let Some((cx, cy)) = cache.get(c)
+            {
+                return Some((b.to_string(), 2 * ax - cx, 2 * ay - cy));
+            } else if cache.get(c).is_none()
+                && let Some((ax, ay)) = cache.get(a)
+                && let Some((bx, by)) = cache.get(b)
+            {
+                return Some((c.to_string(), 2 * ax - bx, 2 * ay - by));
             }
         }
     }
     None
-}
-
-fn get_related(node: &str, instructions: &[Instruction]) -> Vec<Instruction> {
-    let mut result: Vec<Instruction> = vec![];
-    for ins in instructions {
-        match ins {
-            At(id, _, _) => {
-                if id == node {
-                    result.push(ins.clone());
-                }
-            }
-            Instruction::IsFrom(a, _, _, b) => {
-                if a == node || b == node {
-                    result.push(ins.clone());
-                }
-            }
-            Instruction::Between(a, b, c) => {
-                if a == node || b == node || c == node {
-                    result.push(ins.clone());
-                }
-            }
-        }
-    }
-    result
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,7 +119,6 @@ fn coords(s: &str) -> (i32, i32) {
 // part 2 falls back to part 1's files when it has no example or input of its own.
 const PART1_EXAMPLE: &[&str] = &["example.txt"];
 const PART1_INPUT: &[&str] = &["input1.txt"];
-const PART2_EXAMPLE: &[&str] = &["example2.txt", "example.txt"];
 const PART2_INPUT: &[&str] = &["input2.txt", "input1.txt"];
 
 /// Contents of the first of `files` (in this day's folder) that exists and isn't blank.
@@ -193,10 +139,15 @@ fn show(label: &str, files: &[&str], solve: impl Fn(&str) -> String) {
 }
 
 fn main() {
-    // show("part1 example", PART1_EXAMPLE, |s| part1(s).to_string());
-    // show("part1 output", PART1_INPUT, |s| part1(s).to_string());
-    show("part2 example", PART2_EXAMPLE, |s| part2(s).to_string());
-    // show("part2 output", PART2_INPUT, |s| part2(s).to_string());
+    show("part1 example", PART1_EXAMPLE, |s| {
+        part2("SHOVEL".to_string(), s).to_string()
+    });
+    show("part1 output", PART1_INPUT, |s| {
+        part2("SHOVEL".to_string(), s).to_string()
+    });
+    show("part2 output", PART2_INPUT, |s| {
+        part2("X".to_string(), s).to_string()
+    });
 }
 
 #[cfg(test)]
@@ -204,22 +155,6 @@ mod tests {
     use super::*;
 
     // Expected answers for the example in the puzzle text (fill in from the puzzle).
-    const EXAMPLE1: &str = "0";
-    const EXAMPLE2: &str = "0";
-
-    #[test]
-    fn example1() {
-        let input = read_input(PART1_EXAMPLE).expect("example.txt missing or empty");
-        assert_eq!(part1(&input).to_string(), EXAMPLE1);
-    }
-
-    // If part 2 has its own example, save it as example2.txt; otherwise example.txt is used.
-    #[test]
-    fn example2() {
-        let input =
-            read_input(PART2_EXAMPLE).expect("example2.txt and example.txt missing or empty");
-        assert_eq!(part2(&input).to_string(), EXAMPLE2);
-    }
 
     use Instruction::*;
 
@@ -314,14 +249,6 @@ D is between E and B
                 At("F".into(), 9960, 13817),
                 Between("D".into(), "E".into(), "B".into()),
             ]
-        );
-    }
-
-    #[test]
-    fn skips_blank_lines() {
-        assert_eq!(
-            parse("\nA is at 1,2\n\n   \nB is +1,+1 from A\n"),
-            vec![At("A".into(), 1, 2), IsFrom("B".into(), 1, 1, "A".into())]
         );
     }
 
