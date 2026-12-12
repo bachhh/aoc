@@ -20,7 +20,8 @@ run n:
     set -euo pipefail
     dir="day{{trim_start_match(n, "day")}}"
     if [ ! -d "$dir" ]; then echo "$dir does not exist, create it with: just day {{trim_start_match(n, "day")}}" >&2; exit 1; fi
-    cargo run --release -q -p "$dir"
+    # -A warnings: hide compiler warnings so only the answers print
+    RUSTFLAGS="-A warnings" cargo run --release -q -p "$dir"
 
 # run a day's tests: `just test 3` (extra args go to the test binary, e.g. `just test 3 test1 --nocapture`)
 test n *args:
