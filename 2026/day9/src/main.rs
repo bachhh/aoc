@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 #[allow(unused)]
 use std::{fmt::Display, fs};
 
@@ -148,9 +149,235 @@ fn part2(input: &str) -> impl Display {
     score(&grid)
 }
 
-fn visit(i: i32, j: i32, grid: &mut [Vec<char>]) -> bool {
-    //
-    false
+fn visit(
+    i: usize,
+    j: usize,
+    grid: &mut [Vec<char>],
+    result: &HashMap<(usize, usize), char>,
+) -> Option<HashMap<(usize, usize), char>> {
+    let mut result = result.clone();
+    let (row, col) = (grid.len(), grid[0].len());
+    let mut new_grid = grid.to_vec();
+    for (&(r, c), &ch) in &result {
+        new_grid[r][c] = ch;
+    }
+
+    let up = if i > 0 && !matches!(new_grid[i - 1][j], '#' | 'L' | '-' | 'J') {
+        Some(new_grid[i - 1][j])
+    } else {
+        None
+    };
+    let down = if i + 1 < row && !matches!(new_grid[i + 1][j], '#' | 'F' | '-' | '7') {
+        Some(new_grid[i + 1][j])
+    } else {
+        None
+    };
+    let left = if j > 0 && !matches!(new_grid[i][j - 1], '#' | '7' | 'J' | '|') {
+        Some(new_grid[i][j - 1])
+    } else {
+        None
+    };
+    let right = if j + 1 < col && !matches!(new_grid[i][j + 1], '#' | 'F' | 'L' | '|') {
+        Some(new_grid[i][j + 1])
+    } else {
+        None
+    };
+
+    // neighbour is a pipe pointing into this cell
+    let up_in = matches!(up, Some('|' | 'F' | '7'));
+    let down_in = matches!(down, Some('|' | 'L' | 'J'));
+    let left_in = matches!(left, Some('-' | 'F' | 'L'));
+    let right_in = matches!(right, Some('-' | '7' | 'J'));
+
+    if up.is_some() {
+        for candidate in ['L', 'J', '|'] {
+            match candidate {
+                '|' => {
+                    // out of bound or blocked,
+                    // or left/right neighbour points into this cell
+                    if down.is_none() || left_in || right_in {
+                        continue;
+                    }
+                    result.insert((i, j), '|');
+                    // finale, no need to search further
+                    if down_in {
+                        return Some(result);
+                    }
+                    if let Some(child_result) = visit(i + 1, j, grid, &result) {
+                        // combine result and child_result and return it
+                        result.extend(child_result);
+                        return Some(result);
+                    } else {
+                        // recurse found invalid configuration, nullify the result
+                        return None;
+                    }
+                }
+                'L' => {
+                    if right.is_none() || down_in || left_in {
+                        continue;
+                    }
+                    result.insert((i, j), 'L');
+                    if right_in {
+                        return Some(result);
+                    }
+                    if let Some(child_result) = visit(i, j + 1, grid, &result) {
+                        result.extend(child_result);
+                        return Some(result);
+                    }
+                }
+                'J' => {
+                    if left.is_none() || down_in || right_in {
+                        continue;
+                    }
+                    result.insert((i, j), 'J');
+                    if left_in {
+                        return Some(result);
+                    }
+                    if let Some(child_result) = visit(i, j - 1, grid, &result) {
+                        result.extend(child_result);
+                        return Some(result);
+                    }
+                }
+                _ => unreachable!(),
+            }
+        }
+    } else if down.is_some() {
+        for candidate in ['F', '7', '|'] {
+            match candidate {
+                'F' => {
+                    if right.is_none() || up_in || left_in {
+                        continue;
+                    }
+                    result.insert((i, j), 'F');
+                    if right_in {
+                        return Some(result);
+                    }
+                    if let Some(child_result) = visit(i, j + 1, grid, &result) {
+                        result.extend(child_result);
+                        return Some(result);
+                    }
+                }
+                '7' => {
+                    if left.is_none() || up_in || right_in {
+                        continue;
+                    }
+                    result.insert((i, j), '7');
+                    if left_in {
+                        return Some(result);
+                    }
+                    if let Some(child_result) = visit(i, j - 1, grid, &result) {
+                        result.extend(child_result);
+                        return Some(result);
+                    }
+                }
+                '|' => {
+                    if up.is_none() || left_in || right_in {
+                        continue;
+                    }
+                    result.insert((i, j), '|');
+                    if up_in {
+                        return Some(result);
+                    }
+                    if let Some(child_result) = visit(i - 1, j, grid, &result) {
+                        result.extend(child_result);
+                        return Some(result);
+                    }
+                }
+                _ => unreachable!(),
+            }
+        }
+    } else if left.is_some() {
+        for candidate in ['-', '7', 'J'] {
+            match candidate {
+                '-' => {
+                    if right.is_none() || up_in || down_in {
+                        continue;
+                    }
+                    result.insert((i, j), '-');
+                    if right_in {
+                        return Some(result);
+                    }
+                    if let Some(child_result) = visit(i, j + 1, grid, &result) {
+                        result.extend(child_result);
+                        return Some(result);
+                    }
+                }
+                '7' => {
+                    if down.is_none() || up_in || right_in {
+                        continue;
+                    }
+                    result.insert((i, j), '7');
+                    if down_in {
+                        return Some(result);
+                    }
+                    if let Some(child_result) = visit(i + 1, j, grid, &result) {
+                        result.extend(child_result);
+                        return Some(result);
+                    }
+                }
+                'J' => {
+                    if up.is_none() || down_in || right_in {
+                        continue;
+                    }
+                    result.insert((i, j), 'J');
+                    if up_in {
+                        return Some(result);
+                    }
+                    if let Some(child_result) = visit(i - 1, j, grid, &result) {
+                        result.extend(child_result);
+                        return Some(result);
+                    }
+                }
+                _ => unreachable!(),
+            }
+        }
+    } else if right.is_some() {
+        for candidate in ['-', 'F', 'L'] {
+            match candidate {
+                '-' => {
+                    if left.is_none() || up_in || down_in {
+                        continue;
+                    }
+                    result.insert((i, j), '-');
+                    if left_in {
+                        return Some(result);
+                    }
+                    if let Some(child_result) = visit(i, j - 1, grid, &result) {
+                        result.extend(child_result);
+                        return Some(result);
+                    }
+                }
+                'F' => {
+                    if down.is_none() || up_in || left_in {
+                        continue;
+                    }
+                    result.insert((i, j), 'F');
+                    if down_in {
+                        return Some(result);
+                    }
+                    if let Some(child_result) = visit(i + 1, j, grid, &result) {
+                        result.extend(child_result);
+                        return Some(result);
+                    }
+                }
+                'L' => {
+                    if up.is_none() || down_in || left_in {
+                        continue;
+                    }
+                    result.insert((i, j), 'L');
+                    if up_in {
+                        return Some(result);
+                    }
+                    if let Some(child_result) = visit(i - 1, j, grid, &result) {
+                        result.extend(child_result);
+                        return Some(result);
+                    }
+                }
+                _ => unreachable!(),
+            }
+        }
+    }
+    None
 }
 
 // Input files for each part, first one that exists and isn't empty wins:
