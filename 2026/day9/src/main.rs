@@ -39,11 +39,26 @@ fn score(grid: &[Vec<char>]) -> u64 {
 fn part1(input: &str) -> impl Display {
     let mut grid = parse_grid(input);
     let (last_row, last_col) = (grid.len() - 1, grid[0].len() - 1);
-    grid[0][0] = 'F';
-    grid[last_row][0] = 'L';
-    grid[0][last_col] = '7';
-    grid[last_row][last_col] = 'J';
+    if grid[0][0] == '.' {
+        grid[0][0] = 'F';
+    }
+    if grid[last_row][0] == '.' {
+        grid[last_row][0] = 'L';
+    }
+    if grid[0][last_col] == '.' {
+        grid[0][last_col] = '7';
+    }
+    if grid[last_row][last_col] == '.' {
+        grid[last_row][last_col] = 'J';
+    }
 
+    deduce(&mut grid);
+
+    print_grid(&grid);
+    score(&grid)
+}
+
+fn deduce(grid: &mut [Vec<char>]) {
     loop {
         let mut new = false;
         let (row, col) = (grid.len(), grid[0].len());
@@ -53,13 +68,11 @@ fn part1(input: &str) -> impl Display {
                     continue;
                 }
 
-                // neighbor chars; off the grid counts as a wall '#'
                 let up = if i > 0 { grid[i - 1][j] } else { '#' };
                 let down = if i + 1 < row { grid[i + 1][j] } else { '#' };
                 let left = if j > 0 { grid[i][j - 1] } else { '#' };
                 let right = if j + 1 < col { grid[i][j + 1] } else { '#' };
 
-                // sure: that neighbor is a pipe pointing into this cell
                 let confirmed = [
                     matches!(up, 'F' | '7' | '|'),
                     matches!(down, 'J' | 'L' | '|'),
@@ -67,7 +80,6 @@ fn part1(input: &str) -> impl Display {
                     matches!(right, '7' | 'J' | '-'),
                 ];
 
-                // maybe: confirmed, or '.'
                 let maybe = [
                     confirmed[0] || up == '.',
                     confirmed[1] || down == '.',
@@ -77,9 +89,7 @@ fn part1(input: &str) -> impl Display {
 
                 let count = |d: [bool; 4]| d.iter().filter(|&&b| b).count();
 
-                // 2 confirmed neighbors -> we know that it must connects
-                // or 1 confirmed + 1 maybe
-                // otherwise exactly 2 possible ones must both be used (1 sure + 1 '.')
+                // cells are connected if 2 confirmed neighbors, or 1 confirmed + 1 maybe
                 let dirs = if count(confirmed) == 2 {
                     confirmed
                 } else if count(maybe) == 2 {
@@ -108,14 +118,39 @@ fn part1(input: &str) -> impl Display {
             break;
         }
     }
+}
 
+fn part2(input: &str) -> impl Display {
+    let mut grid = parse_grid(input);
+    let (last_row, last_col) = (grid.len() - 1, grid[0].len() - 1);
+    if grid[0][0] == '.' {
+        grid[0][0] = 'F';
+    }
+    if grid[last_row][0] == '.' {
+        grid[last_row][0] = 'L';
+    }
+    if grid[0][last_col] == '.' {
+        grid[0][last_col] = '7';
+    }
+    if grid[last_row][last_col] == '.' {
+        grid[last_row][last_col] = 'J';
+    }
+    deduce(&mut grid);
+
+    let mut new = false;
+    let (row, col) = (grid.len(), grid[0].len());
+    for i in 0..row {
+        for j in 0..col {}
+    }
+
+    // TODO
     print_grid(&grid);
     score(&grid)
 }
 
-fn part2(input: &str) -> impl Display {
-    let _ = input;
-    0
+fn visit(i: i32, j: i32, grid: &mut [Vec<char>]) -> bool {
+    //
+    false
 }
 
 // Input files for each part, first one that exists and isn't empty wins:
