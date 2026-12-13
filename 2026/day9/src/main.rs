@@ -2,6 +2,8 @@ use std::collections::HashMap;
 #[allow(unused)]
 use std::{fmt::Display, fs};
 
+use self::Kind::Free;
+
 /// Grid of characters, `grid[row][col]`. Skips blank lines and trailing `\r`/spaces.
 fn parse_grid(input: &str) -> Vec<Vec<char>> {
     input
@@ -149,6 +151,21 @@ fn part2(input: &str) -> impl Display {
     score(&grid)
 }
 
+#[derive(Debug, Clone, Copy)]
+enum Kind {
+    Connect,
+    Block,
+    Free,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Dir {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
 fn visit(
     i: usize,
     j: usize,
@@ -162,222 +179,141 @@ fn visit(
         new_grid[r][c] = ch;
     }
 
-    let up = if i > 0 && !matches!(new_grid[i - 1][j], '#' | 'L' | '-' | 'J') {
-        Some(new_grid[i - 1][j])
-    } else {
-        None
-    };
-    let down = if i + 1 < row && !matches!(new_grid[i + 1][j], '#' | 'F' | '-' | '7') {
-        Some(new_grid[i + 1][j])
-    } else {
-        None
-    };
-    let left = if j > 0 && !matches!(new_grid[i][j - 1], '#' | '7' | 'J' | '|') {
-        Some(new_grid[i][j - 1])
-    } else {
-        None
-    };
-    let right = if j + 1 < col && !matches!(new_grid[i][j + 1], '#' | 'F' | 'L' | '|') {
-        Some(new_grid[i][j + 1])
-    } else {
-        None
-    };
+    let up_neighbor = (
+        Dir::Up,
+        if i > 0 {
+            match new_grid[i - 1][j] {
+                '.' => Kind::Free,
+                'L' | 'J' | '-' | '#' => Kind::Block,
+                'F' | '7' | '|' => Kind::Connect,
+                _ => unreachable!(),
+            }
+        } else {
+            Kind::Block
+        },
+    );
 
-    // neighbour is a pipe pointing into this cell
-    let up_in = matches!(up, Some('|' | 'F' | '7'));
-    let down_in = matches!(down, Some('|' | 'L' | 'J'));
-    let left_in = matches!(left, Some('-' | 'F' | 'L'));
-    let right_in = matches!(right, Some('-' | '7' | 'J'));
+    let right_neighbor = (
+        Dir::Right,
+        if j + 1 < col {
+            match new_grid[i][j + 1] {
+                '.' => Kind::Free,
+                'F' | 'L' | '|' | '#' => Kind::Block,
+                '7' | 'J' | '-' => Kind::Connect,
+                _ => unreachable!(),
+            }
+        } else {
+            Kind::Block
+        },
+    );
 
-    if up.is_some() {
-        for candidate in ['L', 'J', '|'] {
-            match candidate {
-                '|' => {
-                    // out of bound or blocked,
-                    // or left/right neighbour points into this cell
-                    if down.is_none() || left_in || right_in {
-                        continue;
-                    }
-                    result.insert((i, j), '|');
-                    // finale, no need to search further
-                    if down_in {
-                        return Some(result);
-                    }
-                    if let Some(child_result) = visit(i + 1, j, grid, &result) {
-                        // combine result and child_result and return it
-                        result.extend(child_result);
-                        return Some(result);
-                    } else {
-                        // recurse found invalid configuration, nullify the result
-                        return None;
-                    }
-                }
-                'L' => {
-                    if right.is_none() || down_in || left_in {
-                        continue;
-                    }
-                    result.insert((i, j), 'L');
-                    if right_in {
-                        return Some(result);
-                    }
-                    if let Some(child_result) = visit(i, j + 1, grid, &result) {
-                        result.extend(child_result);
-                        return Some(result);
-                    }
-                }
-                'J' => {
-                    if left.is_none() || down_in || right_in {
-                        continue;
-                    }
-                    result.insert((i, j), 'J');
-                    if left_in {
-                        return Some(result);
-                    }
-                    if let Some(child_result) = visit(i, j - 1, grid, &result) {
-                        result.extend(child_result);
-                        return Some(result);
-                    }
-                }
+    let down_neighbor = (
+        Dir::Down,
+        if i + 1 < row {
+            match new_grid[i + 1][j] {
+                '.' => Kind::Free,
+                'F' | '7' | '-' | '#' => Kind::Block,
+                'J' | 'L' | '|' => Kind::Connect,
                 _ => unreachable!(),
             }
-        }
-    } else if down.is_some() {
-        for candidate in ['F', '7', '|'] {
-            match candidate {
-                'F' => {
-                    if right.is_none() || up_in || left_in {
-                        continue;
-                    }
-                    result.insert((i, j), 'F');
-                    if right_in {
-                        return Some(result);
-                    }
-                    if let Some(child_result) = visit(i, j + 1, grid, &result) {
-                        result.extend(child_result);
-                        return Some(result);
-                    }
-                }
-                '7' => {
-                    if left.is_none() || up_in || right_in {
-                        continue;
-                    }
-                    result.insert((i, j), '7');
-                    if left_in {
-                        return Some(result);
-                    }
-                    if let Some(child_result) = visit(i, j - 1, grid, &result) {
-                        result.extend(child_result);
-                        return Some(result);
-                    }
-                }
-                '|' => {
-                    if up.is_none() || left_in || right_in {
-                        continue;
-                    }
-                    result.insert((i, j), '|');
-                    if up_in {
-                        return Some(result);
-                    }
-                    if let Some(child_result) = visit(i - 1, j, grid, &result) {
-                        result.extend(child_result);
-                        return Some(result);
-                    }
-                }
+        } else {
+            Kind::Block
+        },
+    );
+
+    let left_neighbor = (
+        Dir::Left,
+        if j > 0 {
+            match new_grid[i][j - 1] {
+                '.' => Kind::Free,
+                '7' | 'J' | '|' | '#' => Kind::Block,
+                'F' | 'L' | '-' => Kind::Connect,
                 _ => unreachable!(),
             }
-        }
-    } else if left.is_some() {
-        for candidate in ['-', '7', 'J'] {
-            match candidate {
-                '-' => {
-                    if right.is_none() || up_in || down_in {
-                        continue;
-                    }
-                    result.insert((i, j), '-');
-                    if right_in {
-                        return Some(result);
-                    }
-                    if let Some(child_result) = visit(i, j + 1, grid, &result) {
-                        result.extend(child_result);
-                        return Some(result);
-                    }
-                }
-                '7' => {
-                    if down.is_none() || up_in || right_in {
-                        continue;
-                    }
-                    result.insert((i, j), '7');
-                    if down_in {
-                        return Some(result);
-                    }
-                    if let Some(child_result) = visit(i + 1, j, grid, &result) {
-                        result.extend(child_result);
-                        return Some(result);
-                    }
-                }
-                'J' => {
-                    if up.is_none() || down_in || right_in {
-                        continue;
-                    }
-                    result.insert((i, j), 'J');
-                    if up_in {
-                        return Some(result);
-                    }
-                    if let Some(child_result) = visit(i - 1, j, grid, &result) {
-                        result.extend(child_result);
-                        return Some(result);
-                    }
-                }
-                _ => unreachable!(),
+        } else {
+            Kind::Block
+        },
+    );
+    let neighbors = [up_neighbor, down_neighbor, left_neighbor, right_neighbor];
+
+    let count_connect = neighbors
+        .iter()
+        .filter(|(_, kind)| matches!(kind, Kind::Connect))
+        .count();
+
+    // weed out invalid case:
+    // more than 1 connect -> invalid ( techinically all 2-connect are filled by deduce
+    if count_connect > 1 {
+        return None;
+    }
+
+    let count_block = neighbors
+        .iter()
+        .filter(|(_, kind)| matches!(kind, Kind::Block))
+        .count();
+    if count_block > 2 {
+        //  more than 3 side blocked -> cannot continue
+        return None;
+    }
+
+    if count_connect == 1 {
+        let inflow = neighbors
+            .iter()
+            .find(|(_, kind)| matches!(kind, Kind::Connect))
+            .unwrap();
+
+        for outflow in neighbors
+            .iter()
+            .filter(|(_, kind)| matches!(kind, Kind::Free))
+        {
+            let shape = match (inflow.0, outflow.0) {
+                (Dir::Up, Dir::Down) | (Dir::Down, Dir::Up) => '|',
+                (Dir::Up, Dir::Left) | (Dir::Left, Dir::Up) => 'J',
+                (Dir::Up, Dir::Right) | (Dir::Right, Dir::Up) => 'L',
+                (Dir::Down, Dir::Left) | (Dir::Left, Dir::Down) => '7',
+                (Dir::Down, Dir::Right) | (Dir::Right, Dir::Down) => 'F',
+                (Dir::Left, Dir::Right) | (Dir::Right, Dir::Left) => '-',
+                _ => panic!("impossible position in {:?} out {:?}", inflow.0, outflow.0),
+            };
+
+            let (next_i, next_j) = match outflow.0 {
+                Dir::Up => (i - 1, j),
+                Dir::Down => (i + 1, j),
+                Dir::Left => (i, j - 1),
+                Dir::Right => (i, j + 1),
+            };
+
+            result.insert((i, j), shape);
+            if let Some(next_result) = visit(next_i, next_j, grid, &result) {
+                // we can return right here, because a cell only connect 2 neighbors
+                return Some(next_result);
             }
         }
-    } else if right.is_some() {
-        for candidate in ['-', 'F', 'L'] {
-            match candidate {
-                '-' => {
-                    if left.is_none() || up_in || down_in {
-                        continue;
-                    }
-                    result.insert((i, j), '-');
-                    if left_in {
-                        return Some(result);
-                    }
-                    if let Some(child_result) = visit(i, j - 1, grid, &result) {
-                        result.extend(child_result);
-                        return Some(result);
-                    }
-                }
-                'F' => {
-                    if down.is_none() || up_in || left_in {
-                        continue;
-                    }
-                    result.insert((i, j), 'F');
-                    if down_in {
-                        return Some(result);
-                    }
-                    if let Some(child_result) = visit(i + 1, j, grid, &result) {
-                        result.extend(child_result);
-                        return Some(result);
-                    }
-                }
-                'L' => {
-                    if up.is_none() || down_in || left_in {
-                        continue;
-                    }
-                    result.insert((i, j), 'L');
-                    if up_in {
-                        return Some(result);
-                    }
-                    if let Some(child_result) = visit(i - 1, j, grid, &result) {
-                        result.extend(child_result);
-                        return Some(result);
-                    }
-                }
-                _ => unreachable!(),
+    } else if count_connect == 0 {
+        // 4 or 3 side free, iterate through pair of 2 neighbors and recurse and return if we get
+        // Some() match
+        let free_neighbor = neighbors
+            .iter()
+            .filter(|(_, kind)| matches!(kind, Kind::Free))
+            .map(|&(dir, _)| dir)
+            .collect::<Vec<Dir>>();
+
+        for (idx, &node1) in free_neighbor.iter().enumerate() {
+            for &node2 in &free_neighbor[idx + 1..] {
+                let shape = match (node1, node2) {
+                    (Dir::Up, Dir::Down) | (Dir::Down, Dir::Up) => '|',
+                    (Dir::Up, Dir::Left) | (Dir::Left, Dir::Up) => 'J',
+                    (Dir::Up, Dir::Right) | (Dir::Right, Dir::Up) => 'L',
+                    (Dir::Down, Dir::Left) | (Dir::Left, Dir::Down) => '7',
+                    (Dir::Down, Dir::Right) | (Dir::Right, Dir::Down) => 'F',
+                    (Dir::Left, Dir::Right) | (Dir::Right, Dir::Left) => '-',
+                    _ => panic!("impossible position in {:?} out {:?}", node1, node2),
+                };
             }
         }
     }
-    None
+
+    Some(result)
 }
 
 // Input files for each part, first one that exists and isn't empty wins:
