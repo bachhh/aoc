@@ -140,13 +140,19 @@ fn part2(input: &str) -> impl Display {
     }
     deduce(&mut grid);
 
-    let mut new = false;
     let (row, col) = (grid.len(), grid[0].len());
     for i in 0..row {
-        for j in 0..col {}
+        for j in 0..col {
+            if grid[i][j] == '.'
+                && let Some(result) = visit(i, j, &mut grid, &HashMap::new())
+            {
+                for ((r, c), ch) in result {
+                    grid[r][c] = ch;
+                }
+            }
+        }
     }
 
-    // TODO
     print_grid(&grid);
     score(&grid)
 }
@@ -242,8 +248,8 @@ fn visit(
         .count();
 
     // weed out invalid case:
-    // more than 1 connect -> invalid ( techinically all 2-connect are filled by deduce
-    if count_connect > 1 {
+    // more than 2 connect -> invalid
+    if count_connect > 2 {
         return None;
     }
 
@@ -256,7 +262,84 @@ fn visit(
         return None;
     }
 
-    if count_connect == 1 {
+    if count_connect == 2 {
+        let connectors: Vec<&(Dir, Kind)> = neighbors
+            .iter()
+            .filter(|(_, kind)| matches!(kind, Kind::Connect))
+            .collect();
+        let shape = match (connectors[0].0, connectors[1].0) {
+            (Dir::Up, Dir::Down) | (Dir::Down, Dir::Up) => '|',
+            (Dir::Up, Dir::Left) | (Dir::Left, Dir::Up) => 'J',
+            (Dir::Up, Dir::Right) | (Dir::Right, Dir::Up) => 'L',
+            (Dir::Down, Dir::Left) | (Dir::Left, Dir::Down) => '7',
+            (Dir::Down, Dir::Right) | (Dir::Right, Dir::Down) => 'F',
+            (Dir::Left, Dir::Right) | (Dir::Right, Dir::Left) => '-',
+            _ => panic!(
+                "impossible position in {:?} out {:?}",
+                connectors[0].0, connectors[1].0
+            ),
+        };
+
+        result.insert((i, j), shape);
+        new_grid[i][j] = shape;
+
+        let total_pipes = new_grid.iter().flatten().filter(|&&c| c != '#').count();
+
+        let (mut cur_r, mut cur_c) = (i, j);
+        let mut dir = connectors[0].0;
+        let mut steps = 0;
+
+        loop {
+            match dir {
+                Dir::Up => {
+                    if cur_r == 0 {
+                        return None;
+                    }
+                    cur_r -= 1;
+                }
+                Dir::Down => {
+                    if cur_r + 1 == row {
+                        return None;
+                    }
+                    cur_r += 1;
+                }
+                Dir::Left => {
+                    if cur_c == 0 {
+                        return None;
+                    }
+                    cur_c -= 1;
+                }
+                Dir::Right => {
+                    if cur_c + 1 == col {
+                        return None;
+                    }
+                    cur_c += 1;
+                }
+            }
+            steps += 1;
+
+            if (cur_r, cur_c) == (i, j) {
+                return if steps == total_pipes {
+                    Some(result)
+                } else {
+                    None
+                };
+            }
+
+            let ch = new_grid[cur_r][cur_c];
+            if ch == '.' {
+                return visit(cur_r, cur_c, grid, &result);
+            }
+
+            dir = match (dir, ch) {
+                (Dir::Up, '|') | (Dir::Left, 'L') | (Dir::Right, 'J') => Dir::Up,
+                (Dir::Down, '|') | (Dir::Left, 'F') | (Dir::Right, '7') => Dir::Down,
+                (Dir::Left, '-') | (Dir::Up, '7') | (Dir::Down, 'J') => Dir::Left,
+                (Dir::Right, '-') | (Dir::Up, 'F') | (Dir::Down, 'L') => Dir::Right,
+                _ => return None,
+            };
+        }
+    } else if count_connect == 1 {
         let inflow = neighbors
             .iter()
             .find(|(_, kind)| matches!(kind, Kind::Connect))
@@ -290,8 +373,8 @@ fn visit(
             }
         }
     } else if count_connect == 0 {
-        // 4 or 3 side free, iterate through pair of 2 neighbors and recurse and return if we get
-        // Some() match
+        // 4 or 3 side free, without anything connect neighbor:
+        // iterate through pair of 2 neighbors and recurse and return if we get Some() match
         let free_neighbor = neighbors
             .iter()
             .filter(|(_, kind)| matches!(kind, Kind::Free))
@@ -309,11 +392,34 @@ fn visit(
                     (Dir::Left, Dir::Right) | (Dir::Right, Dir::Left) => '-',
                     _ => panic!("impossible position in {:?} out {:?}", node1, node2),
                 };
+
+                let (ax, ay) = match node1 {
+                    Dir::Up => (i - 1, j),
+                    Dir::Down => (i + 1, j),
+                    Dir::Left => (i, j - 1),
+                    Dir::Right => (i, j + 1),
+                };
+                let (bx, by) = match node2 {
+                    Dir::Up => (i - 1, j),
+                    Dir::Down => (i + 1, j),
+                    Dir::Left => (i, j - 1),
+                    Dir::Right => (i, j + 1),
+                };
+
+                result.insert((i, j), shape);
+                if let Some(next_result) = visit(ax, ay, grid, &result) {
+                    if next_result.contains_key(&(bx, by)) {
+                        return Some(next_result);
+                    }
+                    if let Some(final_result) = visit(bx, by, grid, &next_result) {
+                        return Some(final_result);
+                    }
+                }
             }
         }
     }
 
-    Some(result)
+    None
 }
 
 // Input files for each part, first one that exists and isn't empty wins:
