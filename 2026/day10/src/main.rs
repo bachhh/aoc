@@ -17,8 +17,14 @@ fn part1(input: &str) -> impl Display {
 }
 
 fn part2(input: &str) -> impl Display {
-    let _ = input;
-    0
+    let regions = parse(input);
+    let mut ans: i128 = 1;
+    for (grid, robot_pos, shelters) in regions {
+        let result = broadcast(grid, robot_pos, shelters) as i128;
+        println!("result: {}", result);
+        ans *= result;
+    }
+    ans
 }
 
 struct State {
@@ -29,6 +35,8 @@ struct State {
 fn broadcast(grid: Vec<Vec<char>>, robot_pos: Vec<(i32, i32)>, shelters: Vec<(i32, i32)>) -> i32 {
     let shelter_set: HashSet<(i32, i32)> = shelters.into_iter().collect();
     let mut queue: VecDeque<State> = VecDeque::new();
+    let mut visited: HashSet<Vec<(i32, i32)>> = HashSet::new();
+    visited.insert(robot_pos.clone());
 
     let (max_x, max_y) = (grid.len() as i32, grid[0].len() as i32);
     queue.push_back(State {
@@ -37,18 +45,36 @@ fn broadcast(grid: Vec<Vec<char>>, robot_pos: Vec<(i32, i32)>, shelters: Vec<(i3
     });
 
     while let Some(cur_state) = queue.pop_front() {
+        // if all robot already in shelter, return immediately
         if cur_state.pos.iter().all(|p| shelter_set.contains(p)) {
             return cur_state.depth;
         }
         for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-            let next_bot_pos = cur_state.pos.clone();
-            for (x, y) in next_bot_pos {
-                if x + dx >= 0 && x + dx < max_x && y + dy >= 0 && y + dy < max_y {}
+            let next_bot_pos: Vec<(i32, i32)> = cur_state
+                .pos
+                .iter()
+                .map(|(x, y)| {
+                    if x + dx < 0 || x + dx >= max_x || y + dy < 0 || y + dy >= max_y {
+                        return (*x, *y);
+                    }
+
+                    if grid[(x + dx) as usize][(y + dy) as usize] == '#' {
+                        (*x, *y)
+                    } else {
+                        (x + dx, y + dy)
+                    }
+                })
+                .collect();
+            if !visited.insert(next_bot_pos.clone()) {
+                continue;
             }
+            queue.push_back(State {
+                pos: next_bot_pos,
+                depth: cur_state.depth + 1,
+            });
         }
     }
 
-    let _ = grid;
     0
 }
 
