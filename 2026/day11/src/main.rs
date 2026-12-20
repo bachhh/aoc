@@ -1,3 +1,5 @@
+use std::intrinsics::simd::SimdAlign::Vector;
+use std::vec;
 #[allow(unused)]
 use std::{fmt::Display, fs};
 
@@ -8,6 +10,82 @@ enum Op {
     Sub(i64),
 }
 
+impl Display for Op {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Op::Add(x) => write!(f, "acc += {x}"),
+            Op::Sub(x) => write!(f, "acc = {x} - acc"),
+        }
+    }
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Interval {
+    from: i64,
+    to: i64,
+}
+
+#[allow(dead_code)]
+impl Interval {
+    fn is_valid(&self) -> bool {
+        self.from < self.to
+    }
+
+    fn split_below(self, a: i64) -> Option<(Self, Self)> {
+        if a < self.from || a > self.to {
+            return None;
+        }
+        Some((
+            Interval {
+                from: self.from,
+                to: a - 1,
+            },
+            Interval {
+                from: a,
+                to: self.to,
+            },
+        ))
+    }
+
+    fn split_above(self, a: i64) -> Option<(Self, Self)> {
+        if a < self.from || a > self.to {
+            return None;
+        }
+        Some((
+            Interval {
+                from: self.from,
+                to: a,
+            },
+            Interval {
+                from: a + 1,
+                to: self.to,
+            },
+        ))
+    }
+
+    fn add(self, x: i64) -> Self {
+        Interval {
+            from: self.from + x,
+            to: self.to + x,
+        }
+    }
+
+    fn sub(self, x: i64) -> Self {
+        Interval {
+            from: self.from - x,
+            to: self.to - x,
+        }
+    }
+
+    fn sub_from(self, x: i64) -> Self {
+        Interval {
+            from: x - self.to,
+            to: x - self.from,
+        }
+    }
+}
+
 #[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Cond {
@@ -15,40 +93,46 @@ enum Cond {
     IfLT(i64),
 }
 
-fn part1(input: &str) -> impl Display {
-    let instructions = parse(input);
-    compute(instructions, 2026)
+impl Display for Cond {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Cond::IfGT(y) => write!(f, "if acc > {y}"),
+            Cond::IfLT(y) => write!(f, "if acc < {y}"),
+        }
+    }
 }
 
-fn compute(instructions: Vec<(Op, Option<Cond>)>, mut acc: i64) -> i64 {
-    for (op, cond) in instructions {
-        if let Some(cond) = cond {
-            match (op, cond) {
-                (Op::Add(x), Cond::IfGT(y)) => {
-                    if acc > y {
-                        acc += x;
-                    }
-                }
-                (Op::Add(x), Cond::IfLT(y)) => {
-                    if acc < y {
-                        acc += x;
-                    }
-                }
-                (Op::Sub(x), Cond::IfGT(y)) => {
-                    if acc > y {
-                        acc = x - acc;
-                    }
-                }
-                (Op::Sub(x), Cond::IfLT(y)) => {
-                    if acc < y {
-                        acc = x - acc;
-                    }
-                }
-            }
-        } else {
-            match op {
-                Op::Add(x) => acc += x,
-                Op::Sub(x) => acc = x - acc,
+fn part1(input: &str) -> impl Display {
+    let instructions = parse(input);
+    compute(&instructions, 2026, false)
+}
+
+#[inline]
+fn apply(acc: i64, op: Op, cond: Option<Cond>) -> i64 {
+    if let Some(cond) = cond {
+        let matched = match cond {
+            Cond::IfGT(y) => acc > y,
+            Cond::IfLT(y) => acc < y,
+        };
+        if !matched {
+            return acc;
+        }
+    }
+    match op {
+        Op::Add(x) => acc + x,
+        Op::Sub(x) => x - acc,
+    }
+}
+
+fn compute(instructions: &[(Op, Option<Cond>)], mut acc: i64, debug: bool) -> i64 {
+    for &(op, cond) in instructions {
+        let original_acc = acc;
+        acc = apply(acc, op, cond);
+
+        if debug {
+            match cond {
+                Some(cond) => println!("{original_acc} -> {acc}\t\t{op} {cond}"),
+                None => println!("{original_acc} -> {acc}\t\t{op}"),
             }
         }
     }
@@ -56,8 +140,103 @@ fn compute(instructions: Vec<(Op, Option<Cond>)>, mut acc: i64) -> i64 {
 }
 
 fn part2(input: &str) -> impl Display {
-    let _ = input;
-    0
+    let mut instructions = parse(input);
+    instructions.reverse();
+    let mut cur: Vec<Interval> = vec![Interval {
+        from: 2026,
+        to: 2026,
+    }];
+
+    for ins in instructions.iter() {
+        let mut next: Vec<Interval> = Vec::with_capacity(cur.len());
+        let op = ins.0;
+        for interval in cur {
+            let values = if let Some(cond) = ins.1 {
+                match cond {
+                    Cond::IfGT(a) => {
+                        if a < interval.from {
+                            let result = reverse_op(op, interval);
+                            vec![result]
+                        } else if interval.from <= a && a <= interval.to {
+                            // [from, a] [a+1,to]
+                            let (lo, hi) = interval.split_above(a).unwrap();
+                            vec![reverse_op(op, lo), hi]
+                        } else {
+                            // interval < a
+                            vec![interval]
+                        }
+                    }
+                    Cond::IfLT(a) => {
+                        if interval.to < a {
+                            vec![reverse_op(op, interval)]
+                        } else if interval.from <= a && a <= interval.to {
+                            // [from, a-1] [a,to]
+                            let (lo, hi) = interval.split_below(a).unwrap();
+                            vec![reverse_op(op, lo), hi]
+                        } else {
+                            // a < [from, to]
+                            vec![interval]
+                        }
+                    }
+                }
+            } else {
+                vec![reverse_op(op, interval)]
+            };
+            next.extend(values);
+        }
+        cur = next;
+    }
+    format!("{:?}", cur)
+}
+
+fn reverse_op(op: Op, interval: Interval) -> Interval {
+    match op {
+        Op::Add(a) => interval.sub(a),
+        Op::Sub(a) => interval.sub_from(a),
+    }
+}
+
+fn reverse_if_op(op: Op, cond: Cond, interval: Interval) -> Vec<Interval> {
+    let (x, y) = (interval.from, interval.to);
+
+    let b = match op {
+        Op::Add(b) => b,
+        Op::Sub(b) => b,
+    };
+
+    match cond {
+        Cond::IfGT(a) => {
+            let new = vec![
+                Interval {
+                    from: i64::MIN,
+                    to: a - 1,
+                },
+                Interval {
+                    from: a,
+                    to: i64::MAX,
+                },
+            ];
+            new
+        }
+        Cond::IfLT(a) => {
+            // [?, a-1] [a, ?]
+            // if
+            let left = Interval {
+                from: x - b,
+                to: i64::min(y, a - b),
+            };
+            let right = Interval {
+                from: i64::max(x, a),
+                to: y,
+            };
+
+            let result: Vec<Interval> = vec![left, right]
+                .into_iter()
+                .filter(|i| i.is_valid())
+                .collect::<Vec<Interval>>();
+            result
+        }
+    }
 }
 
 #[allow(dead_code)]
@@ -176,10 +355,10 @@ fn show(label: &str, files: &[&str], solve: impl Fn(&str) -> String) {
 }
 
 fn main() {
-    show("part1 example", PART1_EXAMPLE, |s| part1(s).to_string());
-    show("part1 output", PART1_INPUT, |s| part1(s).to_string());
+    // show("part1 example", PART1_EXAMPLE, |s| part1(s).to_string());
+    // show("part1 output", PART1_INPUT, |s| part1(s).to_string());
     show("part2 example", PART2_EXAMPLE, |s| part2(s).to_string());
-    show("part2 output", PART2_INPUT, |s| part2(s).to_string());
+    // show("part2 output", PART2_INPUT, |s| part2(s).to_string());
 }
 
 #[cfg(test)]
