@@ -2,32 +2,53 @@
 
 ### interval+b
 
-Op(b, [x, y]) if [x, y] < a
+```
+acc + b if acc < a result: [x, y], find the interval acc
 
-split interval:
--> [-?, a), [a,?]
+-> split into 2 pre-image intervals [-?, a), [a,?], the image is [x, y]
 
-if op b [x, y] = [?, a)
--> [?, a-1) - b = [x, y])
--> [?-b, min(y, a-b )) = [x, y]
+left side [?, a)
+-> [?, a-1] + b = [x, y]
+-> [x-b , min(y-b, a-1)]
 
--> [x-b , min(y, a-b))
-
-if op b [x, y] = [a, ?)
--> [a, ?) = [x, y]
-= [a, ?)= [x, y]
-= [a, ?-b)= [x, y]
--> [max(x, a), y)
+right side
+-> [a, ?] + b = [x, y]
+->[a, ?-b]= [x, y]
+-> [max(x, a), y]
+```
 
 ### b-interval
 
+```
 b - [x, y]) if [x, y] < a
 
-split interval: [-?, a), [a,?]
+split interval: [-?, a-1], [a,?]
 
--> b - [?, a) = [x, y]
--> [b-? b-a) = [x, y]
--> [b-x, min(b-a, y)]
+-> b - [?, a-1] = [x, y]
+-> [b-?, a-1] = [x, y]
+-> [b-x, min(a-1, b-y)]
 
-b - [a, ?] = [x, y]
--> [max(a,]
+[a, ?] = [x, y]
+-> [max(a, x), y]
+```
+
+```
+acc+b if acc > a
+split: [-?, a], [a+1, +?]
+
+[-?,a] = [x,y]
+-> = [x, min(a, y)]
+
+[a+1, ?] +b = [x, y]
+ -> = [min(a+1, x-b), y-b]
+
+
+b - acc if acc > a
+split: [-?, a], [a+1, +?]
+
+[-?,a] = [x,y]
+-> = [x, min(a, y)]
+
+b - [a+1, ?] = [x, y]
+ -> = [min(a+1, b-x), b-y]
+```

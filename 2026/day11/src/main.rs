@@ -1,4 +1,4 @@
-use std::intrinsics::simd::SimdAlign::Vector;
+use std::cmp::min_by;
 use std::vec;
 #[allow(unused)]
 use std::{fmt::Display, fs};
@@ -26,10 +26,42 @@ struct Interval {
     to: i64,
 }
 
+fn compact_intervals(mut intervals: Vec<Interval>) -> Vec<Interval> {
+    intervals.sort_by_key(|i| i.from);
+    let mut out: Vec<Interval> = Vec::new();
+    for cur in intervals {
+        if let Some(last) = out.last_mut()
+            && let Some(merge) = last.merge(&cur)
+        {
+            *last = merge;
+            continue;
+        }
+        out.push(cur);
+    }
+    out
+}
+
 #[allow(dead_code)]
 impl Interval {
     fn is_valid(&self) -> bool {
-        self.from < self.to
+        self.from <= self.to
+    }
+
+    fn count(&self) -> i64 {
+        self.to - self.from + 1
+    }
+
+    // merge 2 intervals if eligible: e.g. if we have
+    // [1,5] v [3,9] -> [1,9]
+    // [1,4] v [5,9] -> [1,9]
+    fn merge(&self, other: &Interval) -> Option<Interval> {
+        if self.to + 1 < other.from || other.to + 1 < self.from {
+            return None;
+        }
+        Some(Interval {
+            from: i64::min(self.from, other.from),
+            to: i64::max(self.to, other.to),
+        })
     }
 
     fn split_below(self, a: i64) -> Option<(Self, Self)> {
@@ -142,51 +174,28 @@ fn compute(instructions: &[(Op, Option<Cond>)], mut acc: i64, debug: bool) -> i6
 fn part2(input: &str) -> impl Display {
     let mut instructions = parse(input);
     instructions.reverse();
-    let mut cur: Vec<Interval> = vec![Interval {
+    let mut intervals: Vec<Interval> = vec![Interval {
         from: 2026,
         to: 2026,
     }];
-
-    for ins in instructions.iter() {
-        let mut next: Vec<Interval> = Vec::with_capacity(cur.len());
-        let op = ins.0;
-        for interval in cur {
-            let values = if let Some(cond) = ins.1 {
-                match cond {
-                    Cond::IfGT(a) => {
-                        if a < interval.from {
-                            let result = reverse_op(op, interval);
-                            vec![result]
-                        } else if interval.from <= a && a <= interval.to {
-                            // [from, a] [a+1,to]
-                            let (lo, hi) = interval.split_above(a).unwrap();
-                            vec![reverse_op(op, lo), hi]
-                        } else {
-                            // interval < a
-                            vec![interval]
-                        }
-                    }
-                    Cond::IfLT(a) => {
-                        if interval.to < a {
-                            vec![reverse_op(op, interval)]
-                        } else if interval.from <= a && a <= interval.to {
-                            // [from, a-1] [a,to]
-                            let (lo, hi) = interval.split_below(a).unwrap();
-                            vec![reverse_op(op, lo), hi]
-                        } else {
-                            // a < [from, to]
-                            vec![interval]
-                        }
-                    }
-                }
-            } else {
-                vec![reverse_op(op, interval)]
-            };
-            next.extend(values);
+    for ins in instructions {
+        let mut new_intervals: Vec<Interval> = Vec::with_capacity(intervals.len());
+        for int in &intervals {
+            match ins {
+                (op, None) => new_intervals.push(reverse_op(op, *int)),
+                (op, Some(cond)) => new_intervals.extend(reverse_if_op(op, cond, *int)),
+            }
         }
-        cur = next;
+        // perform interval compaction
+        intervals = compact_intervals(new_intervals);
+        // intervals = new_intervals;
+        println!("{:?}", intervals.len());
     }
-    format!("{:?}", cur)
+
+    intervals
+        .iter()
+        .map(|interval| interval.count())
+        .sum::<i64>()
 }
 
 fn reverse_op(op: Op, interval: Interval) -> Interval {
@@ -199,44 +208,61 @@ fn reverse_op(op: Op, interval: Interval) -> Interval {
 fn reverse_if_op(op: Op, cond: Cond, interval: Interval) -> Vec<Interval> {
     let (x, y) = (interval.from, interval.to);
 
-    let b = match op {
-        Op::Add(b) => b,
-        Op::Sub(b) => b,
-    };
-
-    match cond {
+    let result = match cond {
         Cond::IfGT(a) => {
-            let new = vec![
-                Interval {
-                    from: i64::MIN,
-                    to: a - 1,
-                },
-                Interval {
-                    from: a,
-                    to: i64::MAX,
-                },
-            ];
-            new
+            let left = Interval {
+                from: x,
+                to: i64::min(a, y),
+            };
+            match op {
+                Op::Add(b) => {
+                    let right = Interval {
+                        from: i64::max(a + 1, x - b),
+                        to: y - b,
+                    };
+                    vec![left, right]
+                }
+                Op::Sub(b) => {
+                    let right = Interval {
+                        from: i64::max(a + 1, b - y),
+                        to: b - x,
+                    };
+                    vec![left, right]
+                }
+            }
         }
         Cond::IfLT(a) => {
-            // [?, a-1] [a, ?]
-            // if
-            let left = Interval {
-                from: x - b,
-                to: i64::min(y, a - b),
-            };
             let right = Interval {
-                from: i64::max(x, a),
+                from: i64::max(a, x),
                 to: y,
             };
+            match op {
+                Op::Add(b) => {
+                    let left = Interval {
+                        from: x - b,
+                        to: i64::min(y - b, a - 1),
+                    };
 
-            let result: Vec<Interval> = vec![left, right]
-                .into_iter()
-                .filter(|i| i.is_valid())
-                .collect::<Vec<Interval>>();
-            result
+                    vec![left, right]
+                }
+                Op::Sub(b) => {
+                    let left = Interval {
+                        from: b - y,
+                        to: i64::min(a - 1, b - x),
+                    };
+                    // op does not apply to right side
+
+                    vec![left, right]
+                }
+            }
         }
-    }
+    };
+
+    let result = result
+        .into_iter()
+        .filter(|i| i.is_valid())
+        .collect::<Vec<Interval>>();
+    result
 }
 
 #[allow(dead_code)]
@@ -355,10 +381,10 @@ fn show(label: &str, files: &[&str], solve: impl Fn(&str) -> String) {
 }
 
 fn main() {
-    // show("part1 example", PART1_EXAMPLE, |s| part1(s).to_string());
-    // show("part1 output", PART1_INPUT, |s| part1(s).to_string());
+    show("part1 example", PART1_EXAMPLE, |s| part1(s).to_string());
+    show("part1 output", PART1_INPUT, |s| part1(s).to_string());
     show("part2 example", PART2_EXAMPLE, |s| part2(s).to_string());
-    // show("part2 output", PART2_INPUT, |s| part2(s).to_string());
+    show("part2 output", PART2_INPUT, |s| part2(s).to_string());
 }
 
 #[cfg(test)]
